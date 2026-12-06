@@ -1,0 +1,4 @@
+name: usb-command
+append:
+  EXTRA_DTC_OVERLAY_FILE: usb-command.overlay
+  EXTRA_CONF_FILE: usb-command.conf

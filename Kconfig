@@ -1,0 +1,6 @@
+config SOFLE_USB_COMMAND
+    bool "Experimental USB serial input bridge"
+    depends on ZMK_USB && (!ZMK_SPLIT || ZMK_SPLIT_ROLE_CENTRAL)
+    help
+      Opt-in serial command receiver with a separate USB HID interface.
+      Starts disarmed. Never enable on the split peripheral.

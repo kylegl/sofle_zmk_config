@@ -1,0 +1,11 @@
+/ {
+    chosen {
+        sofle,usb-command-uart = &sofle_usb_command_uart;
+    };
+};
+
+&zephyr_udc0 {
+    sofle_usb_command_uart: sofle_usb_command_uart {
+        compatible = "zephyr,cdc-acm-uart";
+    };
+};
