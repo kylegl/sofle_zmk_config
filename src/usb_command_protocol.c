@@ -40,7 +40,7 @@ struct usb_command_result usb_command_parse(struct usb_command_session *session,
                                             const char *line, int64_t now) {
     struct usb_command_result result = {.reply = "ERR COMMAND"};
     if (strcmp(line, "PING") == 0) {
-        result.reply = "PONG SOFLE_USB_V4";
+        result.reply = "PONG SOFLE_USB_V5";
         return result;
     }
     if (strcmp(line, "ARM") == 0) {
@@ -57,6 +57,11 @@ struct usb_command_result usb_command_parse(struct usb_command_session *session,
     if (strcmp(line, "KEY_UP") == 0) {
         result.kind = USB_COMMAND_KEY_UP;
         result.reply = "OK KEY_UP";
+        return result;
+    }
+    if (strcmp(line, "JOY_RESET") == 0) {
+        result.kind = USB_COMMAND_JOY_RESET;
+        result.reply = "OK JOY_RESET";
         return result;
     }
 
@@ -124,11 +129,80 @@ struct usb_command_result usb_command_parse(struct usb_command_session *session,
         }
         result.kind = USB_COMMAND_SCROLL;
         result.reply = "OK SCROLL";
+    } else if (strncmp(line, "JOY_AXES ", 9) == 0) {
+        args = line + 9;
+        int val = 0;
+        for (int i = 0; i < 6; i++) {
+            if (i > 0 && *args++ != ' ') {
+                goto invalid;
+            }
+            if (!number(&args, USB_COMMAND_JOY_AXIS_MIN, USB_COMMAND_JOY_AXIS_MAX, &val)) {
+                goto invalid;
+            }
+            result.axes[i] = (int16_t)val;
+        }
+        result.axis_count = 6;
+        if (*args) {
+            for (int i = 6; i < 8; i++) {
+                if (*args++ != ' ' ||
+                    !number(&args, USB_COMMAND_JOY_AXIS_MIN, USB_COMMAND_JOY_AXIS_MAX, &val)) {
+                    goto invalid;
+                }
+                result.axes[i] = (int16_t)val;
+            }
+            if (*args) {
+                goto invalid;
+            }
+            result.axis_count = 8;
+        }
+        result.kind = USB_COMMAND_JOY_AXES;
+        result.reply = "OK JOY_AXES";
+    } else if (strncmp(line, "JOY_AXIS ", 9) == 0) {
+        args = line + 9;
+        if (!number(&args, 0, USB_COMMAND_JOY_AXIS_COUNT - 1, &result.first) || *args++ != ' ' ||
+            !number(&args, USB_COMMAND_JOY_AXIS_MIN, USB_COMMAND_JOY_AXIS_MAX, &result.second) ||
+            *args) {
+            goto invalid;
+        }
+        result.kind = USB_COMMAND_JOY_AXIS;
+        result.reply = "OK JOY_AXIS";
+    } else if (strncmp(line, "JOY_TAP ", 8) == 0) {
+        args = line + 8;
+        if (!number(&args, 1, USB_COMMAND_JOY_BTN_MAX, &result.first)) {
+            goto invalid;
+        }
+        result.kind = USB_COMMAND_JOY_TAP;
+        result.reply = "OK JOY_TAP";
+    } else if (strncmp(line, "JOY_BTN ", 8) == 0) {
+        args = line + 8;
+        if (!number(&args, 1, USB_COMMAND_JOY_BTN_MAX, &result.first) || *args++ != ' ' ||
+            !number(&args, 0, 1, &result.second) || *args) {
+            goto invalid;
+        }
+        result.kind = USB_COMMAND_JOY_BTN;
+        result.reply = "OK JOY_BTN";
+    } else if (strncmp(line, "JOY_HAT_TAP ", 12) == 0) {
+        args = line + 12;
+        if (!number(&args, 1, USB_COMMAND_JOY_HAT_MAX, &result.first) || *args++ != ' ' ||
+            !number(&args, 0, 7, &result.second)) {
+            goto invalid;
+        }
+        result.kind = USB_COMMAND_JOY_HAT_TAP;
+        result.reply = "OK JOY_HAT_TAP";
+    } else if (strncmp(line, "JOY_HAT ", 8) == 0) {
+        args = line + 8;
+        if (!number(&args, 1, USB_COMMAND_JOY_HAT_MAX, &result.first) || *args++ != ' ' ||
+            !number(&args, 0, USB_COMMAND_JOY_HAT_CENTER, &result.second) || *args) {
+            goto invalid;
+        }
+        result.kind = USB_COMMAND_JOY_HAT;
+        result.reply = "OK JOY_HAT";
     } else {
         goto invalid;
     }
 
-    if (result.kind == USB_COMMAND_TAP || result.kind == USB_COMMAND_CLICK) {
+    if (result.kind == USB_COMMAND_TAP || result.kind == USB_COMMAND_CLICK ||
+        result.kind == USB_COMMAND_JOY_TAP || result.kind == USB_COMMAND_JOY_HAT_TAP) {
         result.hold_ms = 15;
         if (*args && (*args++ != ' ' || !number(&args, 1, 1000, &result.hold_ms) || *args)) {
             goto invalid;

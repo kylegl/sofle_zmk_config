@@ -3,8 +3,14 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#define USB_COMMAND_LINE_SIZE 64
+#define USB_COMMAND_LINE_SIZE 96
 #define USB_COMMAND_LEASE_MS 5000
+#define USB_COMMAND_JOY_AXIS_COUNT 8
+#define USB_COMMAND_JOY_AXIS_MIN (-32767)
+#define USB_COMMAND_JOY_AXIS_MAX 32767
+#define USB_COMMAND_JOY_BTN_MAX 128
+#define USB_COMMAND_JOY_HAT_MAX 4
+#define USB_COMMAND_JOY_HAT_CENTER 8
 
 enum usb_command_kind {
     USB_COMMAND_NONE,
@@ -16,6 +22,13 @@ enum usb_command_kind {
     USB_COMMAND_MOVE,
     USB_COMMAND_CLICK,
     USB_COMMAND_SCROLL,
+    USB_COMMAND_JOY_AXES,
+    USB_COMMAND_JOY_AXIS,
+    USB_COMMAND_JOY_TAP,
+    USB_COMMAND_JOY_BTN,
+    USB_COMMAND_JOY_HAT,
+    USB_COMMAND_JOY_HAT_TAP,
+    USB_COMMAND_JOY_RESET,
 };
 
 struct usb_command_session {
@@ -35,6 +48,8 @@ struct usb_command_result {
     int hold_ms;
     int pre_ms;
     int post_ms;
+    int16_t axes[USB_COMMAND_JOY_AXIS_COUNT];
+    uint8_t axis_count;
     const char *reply;
 };
 

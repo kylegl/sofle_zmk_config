@@ -84,6 +84,7 @@
   keymap {
     compatible = "zmk,keymap";
 		default_layer {
+			display-name = "Regular";
 			bindings = <
 				&kp ESC     &kp N1 	&kp N2   	&kp N3   &kp N4    &kp N5                      								&kp N6 				  &kp N7    &kp N8    &kp N9   &kp N0   &caps_word
 				&kp GRAVE   &kp Q  	&kp W    	&kp E    &kp R     &kp T                       								&kp Y  				  &kp U     &kp I     &kp O    &kp P    &kp BSPC
@@ -99,6 +100,7 @@
 		};
 
 		code_layer {
+			display-name = "Code";
 			bindings = <
 				&kp F12     &kp F1    &kp F2          &kp F3            &kp F4    		&kp F5                   			          &kp F6    	  &kp F7   			    &kp F8   	      &kp F9    &kp F10   &kp F11
 				&trans      &kp EXCL  &kp AT          &kp HASH          &kp DLLR  		&kp PRCNT               			          &kp CARET 	  &kp AMPS 			    &kp STAR 	      &kp LBKT  &kp RBKT  &kp DEL
@@ -114,6 +116,7 @@
     };
 
 		navigation_layer {
+			display-name = "Nav";
 			bindings = <
 				&bt BT_CLR 		  &bt BT_SEL 0 	&bt BT_SEL 1    &bt BT_SEL 2    &bt BT_SEL 3 	  &bt BT_SEL 4                                  &trans          &trans    		&trans   &trans    		&trans  &trans
 				&kp LC(LA(N1))  &kp LC(LA(Q)) &td1            &kp LC(LA(E))   &kp LC(LA(R))   &kp LC(LA(T))                                 &kp PG_UP       &kp LC(LBKT)	&kp UP   &kp LC(RBKT)	&kp N0  &trans
@@ -130,6 +133,7 @@
 
     // Adds a numpad under the right hand while held.
     numpad_layer {
+      display-name = "Numpad";
       bindings = <
         &kp ESC   &kp N1  &kp N2    &kp N3    &kp N4    &kp N5                     									&kp KP_LPAR  	&kp N7       	&kp N8    &kp N9     &kp KP_MULTIPLY &kp KP_RPAR
         &kp GRAVE &trans  &trans    &trans    &trans    &trans                     									&kp KP_NUM   	&kp N4       	&kp N5    &kp N6     &kp KP_MINUS    &kp DEL
@@ -145,6 +149,7 @@
     };
 
     game_layer {
+      display-name = "Game";
       bindings = <
         &trans  &trans  &trans  &trans  &trans  &trans                              &trans  &trans  &trans  &trans  &trans  &trans
         &trans  &trans  &trans  &trans  &trans  &trans                              &trans  &trans  &trans  &trans  &trans  &trans
@@ -160,6 +165,7 @@
     };
  
     game_arrows_layer {
+      display-name = "Game Arrows";
       bindings = <
         &trans  &trans  &trans  &trans  &trans  &trans                          &trans  &trans    &trans    &trans    &trans  &trans
         &trans  &trans  &trans  &trans  &trans  &trans                          &trans  &trans    &kp UP    &trans    &trans  &trans
@@ -175,6 +181,7 @@
     };
     // Overlay only the V position while the game layer and left modifier are active.
     game_ptt_layer {
+      display-name = "Game PTT";
       bindings = <
         &trans &trans &trans &trans &trans &trans               &trans &trans &trans &trans &trans &trans
         &trans &trans &trans &trans &trans &trans               &trans &trans &trans &trans &trans &trans

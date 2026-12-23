@@ -13,11 +13,15 @@ static struct usb_command_result command(const char *line, int64_t now, const ch
 }
 
 int main(void) {
-    command("PING", 0, "PONG SOFLE_USB_V4");
+    command("PING", 0, "PONG SOFLE_USB_V5");
     assert(session.armed_until == 0);
     assert(command("TAP 4", 0, "ERR DISARMED").kind == USB_COMMAND_NONE);
     assert(command("KEY_DOWN 9", 0, "ERR DISARMED").kind == USB_COMMAND_NONE);
     assert(command("KEY_UP", 0, "OK KEY_UP").kind == USB_COMMAND_KEY_UP);
+    assert(command("JOY_RESET", 0, "OK JOY_RESET").kind == USB_COMMAND_JOY_RESET);
+    assert(command("JOY_AXES 0 0 0 0 0 0", 0, "ERR DISARMED").kind == USB_COMMAND_NONE);
+    assert(command("JOY_TAP 1", 0, "ERR DISARMED").kind == USB_COMMAND_NONE);
+
     command("ARM", 100, "OK ARM");
     assert(command("TAP 4", 101, "OK TAP").kind == USB_COMMAND_TAP);
     assert(command("TAP 224 110", 101, "OK TAP").first == 224);
@@ -43,13 +47,39 @@ int main(void) {
     assert(command("TAP 4", 5000, "OK TAP").hold_ms == 15);
     assert(command("CLICK 1 1000", 4100, "OK CLICK").hold_ms == 1000);
     assert(command("CLICK 1 1000", 4101, "ERR DISARMED").kind == USB_COMMAND_NONE);
+
+    /* Joystick V5 commands */
+    command("ARM", 100, "OK ARM");
+    struct usb_command_result j6 = command("JOY_AXES -32767 16384 0 -500 500 32767", 101, "OK JOY_AXES");
+    assert(j6.kind == USB_COMMAND_JOY_AXES && j6.axis_count == 6 &&
+           j6.axes[0] == -32767 && j6.axes[1] == 16384 && j6.axes[5] == 32767);
+    struct usb_command_result j8 = command("JOY_AXES 1 2 3 4 5 6 -32767 32767", 101, "OK JOY_AXES");
+    assert(j8.kind == USB_COMMAND_JOY_AXES && j8.axis_count == 8 &&
+           j8.axes[6] == -32767 && j8.axes[7] == 32767);
+    struct usb_command_result ja = command("JOY_AXIS 6 12345", 101, "OK JOY_AXIS");
+    assert(ja.kind == USB_COMMAND_JOY_AXIS && ja.first == 6 && ja.second == 12345);
+    struct usb_command_result jtap_def = command("JOY_TAP 128", 101, "OK JOY_TAP");
+    assert(jtap_def.kind == USB_COMMAND_JOY_TAP && jtap_def.first == 128 && jtap_def.hold_ms == 15);
+    struct usb_command_result jtap_ms = command("JOY_TAP 1 115", 101, "OK JOY_TAP");
+    assert(jtap_ms.kind == USB_COMMAND_JOY_TAP && jtap_ms.first == 1 && jtap_ms.hold_ms == 115);
+    struct usb_command_result jbtn = command("JOY_BTN 64 1", 101, "OK JOY_BTN");
+    assert(jbtn.kind == USB_COMMAND_JOY_BTN && jbtn.first == 64 && jbtn.second == 1);
+    assert(command("JOY_BTN 64 0", 102, "OK JOY_BTN").second == 0);
+    struct usb_command_result jhat = command("JOY_HAT 4 8", 101, "OK JOY_HAT");
+    assert(jhat.kind == USB_COMMAND_JOY_HAT && jhat.first == 4 && jhat.second == 8);
+    struct usb_command_result jhat_tap = command("JOY_HAT_TAP 1 2 90", 101, "OK JOY_HAT_TAP");
+    assert(jhat_tap.kind == USB_COMMAND_JOY_HAT_TAP && jhat_tap.first == 1 &&
+           jhat_tap.second == 2 && jhat_tap.hold_ms == 90);
+    assert(command("JOY_TAP 1 1000", 4100, "OK JOY_TAP").hold_ms == 1000);
+    assert(command("JOY_TAP 1 1000", 4101, "ERR DISARMED").kind == USB_COMMAND_NONE);
+
     command("ARM", 100, "OK ARM");
     assert(command("CHORD 3 21 500 50 50", 4500, "OK CHORD").kind == USB_COMMAND_CHORD);
     assert(command("CHORD 3 21 500 50 50", 4501, "ERR DISARMED").kind == USB_COMMAND_NONE);
     command("ARM", 100, "OK ARM");
     assert(command("SCROLL -127", 5099, "OK SCROLL").first == -127);
     /* Commands and PING must not extend the arm lease. */
-    command("PING", 5099, "PONG SOFLE_USB_V4");
+    command("PING", 5099, "PONG SOFLE_USB_V5");
     assert(command("TAP 4", 5100, "ERR DISARMED").kind == USB_COMMAND_NONE);
 
     const char *invalid[] = {
@@ -64,6 +94,13 @@ int main(void) {
         "TAP 999999999999999999999999999999999999", "MOVE 1", "MOVE 1 2 3",
         "MOVE -128 0", "MOVE 0 128", "MOVE  1 2", "MOVE 1  2", "CLICK 0",
         "CLICK 6", "SCROLL 128", "ARM x", "PING x", "", "RELEASE_ALL x",
+        "JOY_RESET x", "JOY_AXES 0 0 0 0 0", "JOY_AXES 0 0 0 0 0 0 0",
+        "JOY_AXES 0 0 0 0 0 0 0 0 0", "JOY_AXES -32768 0 0 0 0 0", "JOY_AXES 32768 0 0 0 0 0",
+        "JOY_AXIS -1 0", "JOY_AXIS 8 0", "JOY_AXIS 0 32768", "JOY_AXIS 0 -32768",
+        "JOY_TAP 0", "JOY_TAP 129", "JOY_TAP 1 0", "JOY_TAP 1 1001",
+        "JOY_BTN 0 1", "JOY_BTN 129 1", "JOY_BTN 1 2", "JOY_BTN 1 -1",
+        "JOY_HAT 0 0", "JOY_HAT 5 0", "JOY_HAT 1 9", "JOY_HAT 1 -1",
+        "JOY_HAT_TAP 1 8 50", "JOY_HAT_TAP 0 0 50", "JOY_HAT_TAP 5 0 50", "JOY_HAT_TAP 1 0 1001",
     };
     for (unsigned int i = 0; i < sizeof(invalid) / sizeof(invalid[0]); i++) {
         command("ARM", 100, "OK ARM");
@@ -100,6 +137,6 @@ int main(void) {
     }
     assert(usb_command_feed(&reader, '\n') == 1);
     assert(strcmp(reader.line, "PING") == 0);
-    puts("USB command parser, lease, bounds and framing tests passed");
+    puts("USB command V5 parser, joystick, lease, bounds and framing tests passed");
     return 0;
 }
