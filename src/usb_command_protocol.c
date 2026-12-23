@@ -246,3 +246,65 @@ int usb_command_feed(struct usb_command_reader *reader, unsigned char byte) {
     reader->line[reader->length++] = (char)byte;
     return 0;
 }
+
+static char ascii_lower(char c) {
+    if (c >= 'A' && c <= 'Z') {
+        return (char)(c + ('a' - 'A'));
+    }
+    return c;
+}
+
+bool usb_hid_layer_name_eq(const char *a, const char *b) {
+    if (!a || !b) {
+        return false;
+    }
+    while (*a && *b) {
+        if (ascii_lower(*a) != ascii_lower(*b)) {
+            return false;
+        }
+        a++;
+        b++;
+    }
+    return *a == '\0' && *b == '\0';
+}
+
+bool usb_hid_layer_cmd_parse(const uint8_t *buf, size_t len, struct usb_hid_layer_cmd *out) {
+    if (!buf || !out || len < USB_COMMAND_STATUS_REPORT_SIZE) {
+        return false;
+    }
+    if (buf[0] != USB_COMMAND_STATUS_REPORT_ID || buf[1] != 'K' || buf[2] != 'C') {
+        return false;
+    }
+    memset(out, 0, sizeof(*out));
+    uint8_t op = buf[3];
+    if (op == USB_HID_LAYER_OP_SET_BASE_INDEX) {
+        out->op = USB_HID_LAYER_OP_SET_BASE_INDEX;
+        out->layer_index = buf[4];
+        return true;
+    }
+    if (op == USB_HID_LAYER_OP_SET_BASE_NAME) {
+        size_t start = 0;
+        size_t end = 0;
+        while (end < USB_COMMAND_STATUS_NAME_MAX && buf[5 + end] != 0) {
+            if (buf[5 + end] < ' ' || buf[5 + end] > '~') {
+                return false;
+            }
+            end++;
+        }
+        while (start < end && buf[5 + start] == ' ') {
+            start++;
+        }
+        while (end > start && buf[5 + end - 1] == ' ') {
+            end--;
+        }
+        if (end <= start) {
+            return false;
+        }
+        size_t n = end - start;
+        memcpy(out->layer_name, &buf[5 + start], n);
+        out->layer_name[n] = '\0';
+        out->op = USB_HID_LAYER_OP_SET_BASE_NAME;
+        return true;
+    }
+    return false;
+}

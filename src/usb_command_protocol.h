@@ -1,6 +1,7 @@
 #pragma once
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #define USB_COMMAND_LINE_SIZE 96
@@ -11,6 +12,22 @@
 #define USB_COMMAND_JOY_BTN_MAX 128
 #define USB_COMMAND_JOY_HAT_MAX 4
 #define USB_COMMAND_JOY_HAT_CENTER 8
+
+#define USB_COMMAND_STATUS_REPORT_ID 3
+#define USB_COMMAND_STATUS_REPORT_SIZE 16
+#define USB_COMMAND_STATUS_NAME_MAX 11
+
+enum usb_hid_layer_op {
+    USB_HID_LAYER_OP_NONE = 0,
+    USB_HID_LAYER_OP_SET_BASE_INDEX = 1,
+    USB_HID_LAYER_OP_SET_BASE_NAME = 2,
+};
+
+struct usb_hid_layer_cmd {
+    enum usb_hid_layer_op op;
+    uint8_t layer_index;
+    char layer_name[USB_COMMAND_STATUS_NAME_MAX + 1];
+};
 
 enum usb_command_kind {
     USB_COMMAND_NONE,
@@ -59,3 +76,10 @@ struct usb_command_result usb_command_parse(struct usb_command_session *session,
 
 /* Returns 1 for a complete line, -1 for a rejected frame, 0 while accumulating. */
 int usb_command_feed(struct usb_command_reader *reader, unsigned char byte);
+
+/* Parses a 16-byte Vendor HID Feature SetReport for Report ID 3:
+ * [3, 'K', 'C', op, layer_index, name[11]]. Returns true when valid. */
+bool usb_hid_layer_cmd_parse(const uint8_t *buf, size_t len, struct usb_hid_layer_cmd *out);
+
+/* ASCII case-insensitive equality for layer names. */
+bool usb_hid_layer_name_eq(const char *a, const char *b);

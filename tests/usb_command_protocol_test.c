@@ -137,6 +137,42 @@ int main(void) {
     }
     assert(usb_command_feed(&reader, '\n') == 1);
     assert(strcmp(reader.line, "PING") == 0);
-    puts("USB command V5 parser, joystick, lease, bounds and framing tests passed");
+
+    /* HID Feature Report ID 3 layer switch command parsing */
+    struct usb_hid_layer_cmd lcmd = {0};
+    uint8_t idx_pkt[USB_COMMAND_STATUS_REPORT_SIZE] = {
+        USB_COMMAND_STATUS_REPORT_ID, 'K', 'C', USB_HID_LAYER_OP_SET_BASE_INDEX, 4,
+    };
+    assert(usb_hid_layer_cmd_parse(idx_pkt, sizeof(idx_pkt), &lcmd));
+    assert(lcmd.op == USB_HID_LAYER_OP_SET_BASE_INDEX && lcmd.layer_index == 4);
+
+    uint8_t name_pkt[USB_COMMAND_STATUS_REPORT_SIZE] = {
+        USB_COMMAND_STATUS_REPORT_ID, 'K', 'C', USB_HID_LAYER_OP_SET_BASE_NAME, 0,
+        ' ', 'G', 'a', 'm', 'e', ' ', 0,
+    };
+    assert(usb_hid_layer_cmd_parse(name_pkt, sizeof(name_pkt), &lcmd));
+    assert(lcmd.op == USB_HID_LAYER_OP_SET_BASE_NAME &&
+           usb_hid_layer_name_eq(lcmd.layer_name, "game"));
+
+    /* Max-length 11-byte name without trailing NUL */
+    uint8_t max_name_pkt[USB_COMMAND_STATUS_REPORT_SIZE] = {
+        USB_COMMAND_STATUS_REPORT_ID, 'K', 'C', USB_HID_LAYER_OP_SET_BASE_NAME, 0,
+        'G', 'a', 'm', 'e', ' ', 'A', 'r', 'r', 'o', 'w', 's',
+    };
+    assert(usb_hid_layer_cmd_parse(max_name_pkt, sizeof(max_name_pkt), &lcmd));
+    assert(usb_hid_layer_name_eq(lcmd.layer_name, "game arrows"));
+
+    /* Invalid HID layer commands */
+    assert(!usb_hid_layer_cmd_parse(idx_pkt, sizeof(idx_pkt) - 1, &lcmd));
+    uint8_t bad_magic[USB_COMMAND_STATUS_REPORT_SIZE] = {3, 'K', 'B', 1, 0};
+    assert(!usb_hid_layer_cmd_parse(bad_magic, sizeof(bad_magic), &lcmd));
+    uint8_t bad_op[USB_COMMAND_STATUS_REPORT_SIZE] = {3, 'K', 'C', 9, 0};
+    assert(!usb_hid_layer_cmd_parse(bad_op, sizeof(bad_op), &lcmd));
+    uint8_t empty_name[USB_COMMAND_STATUS_REPORT_SIZE] = {3, 'K', 'C', 2, 0, ' ', ' '};
+    assert(!usb_hid_layer_cmd_parse(empty_name, sizeof(empty_name), &lcmd));
+    uint8_t ctrl_name[USB_COMMAND_STATUS_REPORT_SIZE] = {3, 'K', 'C', 2, 0, 'G', '\n'};
+    assert(!usb_hid_layer_cmd_parse(ctrl_name, sizeof(ctrl_name), &lcmd));
+
+    puts("USB command V5 parser, joystick, HID layer cmd, lease, bounds and framing tests passed");
     return 0;
 }

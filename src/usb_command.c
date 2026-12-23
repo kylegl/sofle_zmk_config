@@ -17,9 +17,9 @@
 
 #include "usb_command_protocol.h"
 
-#define STATUS_REPORT_ID 3
-#define STATUS_REPORT_SIZE 16
-#define STATUS_NAME_MAX 11
+#define STATUS_REPORT_ID USB_COMMAND_STATUS_REPORT_ID
+#define STATUS_REPORT_SIZE USB_COMMAND_STATUS_REPORT_SIZE
+#define STATUS_NAME_MAX USB_COMMAND_STATUS_NAME_MAX
 
 #define JOYSTICK_REPORT_ID 4
 #define JOYSTICK_BUTTON_BYTES 16
@@ -134,6 +134,91 @@ ZMK_LISTENER(sofle_layer_status, layer_status_listener);
 ZMK_SUBSCRIPTION(sofle_layer_status, zmk_layer_state_changed);
 ZMK_SUBSCRIPTION(sofle_layer_status, zmk_keycode_state_changed);
 
+static struct k_spinlock layer_cmd_lock;
+static struct usb_hid_layer_cmd pending_layer_cmd;
+
+static zmk_keymap_layer_id_t resolve_layer_cmd(const struct usb_hid_layer_cmd *cmd) {
+    if (cmd->op == USB_HID_LAYER_OP_SET_BASE_INDEX) {
+        if (cmd->layer_index >= ZMK_KEYMAP_LAYERS_LEN) {
+            return ZMK_KEYMAP_LAYER_ID_INVAL;
+        }
+        return zmk_keymap_layer_index_to_id(cmd->layer_index);
+    }
+    if (cmd->op == USB_HID_LAYER_OP_SET_BASE_NAME) {
+        for (zmk_keymap_layer_index_t idx = 0; idx < ZMK_KEYMAP_LAYERS_LEN; idx++) {
+            zmk_keymap_layer_id_t id = zmk_keymap_layer_index_to_id(idx);
+            if (id == ZMK_KEYMAP_LAYER_ID_INVAL) {
+                continue;
+            }
+            const char *name = zmk_keymap_layer_name(id);
+            if (name && usb_hid_layer_name_eq(name, cmd->layer_name)) {
+                return id;
+            }
+        }
+        const char *p = cmd->layer_name;
+        if (p[0] == 'L' || p[0] == 'l') {
+            p++;
+        }
+        if (p[0] >= '0' && p[0] <= '9') {
+            unsigned int idx = 0;
+            bool ok = true;
+            for (; *p; p++) {
+                if (*p < '0' || *p > '9') {
+                    ok = false;
+                    break;
+                }
+                idx = idx * 10 + (unsigned int)(*p - '0');
+                if (idx >= ZMK_KEYMAP_LAYERS_LEN) {
+                    ok = false;
+                    break;
+                }
+            }
+            if (ok) {
+                return zmk_keymap_layer_index_to_id((zmk_keymap_layer_index_t)idx);
+            }
+        }
+    }
+    return ZMK_KEYMAP_LAYER_ID_INVAL;
+}
+
+static void layer_cmd_work_handler(struct k_work *work) {
+    ARG_UNUSED(work);
+    struct usb_hid_layer_cmd cmd = {0};
+    k_spinlock_key_t key = k_spin_lock(&layer_cmd_lock);
+    cmd = pending_layer_cmd;
+    pending_layer_cmd.op = USB_HID_LAYER_OP_NONE;
+    k_spin_unlock(&layer_cmd_lock, key);
+
+    if (cmd.op == USB_HID_LAYER_OP_NONE) {
+        return;
+    }
+    zmk_keymap_layer_id_t target_id = resolve_layer_cmd(&cmd);
+    if (target_id == ZMK_KEYMAP_LAYER_ID_INVAL) {
+        return;
+    }
+
+    zmk_keymap_layer_id_t default_id = zmk_keymap_layer_default();
+    zmk_keymap_layers_state_t locks = zmk_keymap_layer_locks();
+
+    /* Clear locked non-default layers (e.g. Game + Game Arrows) without
+     * disturbing momentary holds (Code / Nav) during window switches. */
+    for (int idx = ZMK_KEYMAP_LAYERS_LEN - 1; idx >= 0; idx--) {
+        zmk_keymap_layer_id_t id = zmk_keymap_layer_index_to_id((zmk_keymap_layer_index_t)idx);
+        if (id == ZMK_KEYMAP_LAYER_ID_INVAL || id == default_id || id == target_id) {
+            continue;
+        }
+        if (locks & BIT(id)) {
+            zmk_keymap_layer_deactivate(id, true);
+        }
+    }
+    if (target_id != default_id && !(locks & BIT(target_id))) {
+        zmk_keymap_layer_activate(target_id, true);
+    }
+    atomic_set(&status_dirty, 1);
+}
+
+static K_WORK_DEFINE(layer_cmd_work, layer_cmd_work_handler);
+
 static int get_report(const struct device *dev, struct usb_setup_packet *setup,
                       int32_t *len, uint8_t **data) {
     ARG_UNUSED(dev);
@@ -147,10 +232,32 @@ static int get_report(const struct device *dev, struct usb_setup_packet *setup,
     return 0;
 }
 
+static int set_report(const struct device *dev, struct usb_setup_packet *setup,
+                      int32_t *len, uint8_t **data) {
+    ARG_UNUSED(dev);
+    /* wValue high byte = report type (3 = Feature), low byte = report ID. */
+    if (((setup->wValue >> 8) != 3) || ((setup->wValue & 0xFF) != STATUS_REPORT_ID)) {
+        return -ENOTSUP;
+    }
+    if (!len || *len <= 0 || !data || !*data) {
+        return -EINVAL;
+    }
+    struct usb_hid_layer_cmd cmd = {0};
+    if (!usb_hid_layer_cmd_parse(*data, (size_t)*len, &cmd)) {
+        return -EINVAL;
+    }
+    k_spinlock_key_t key = k_spin_lock(&layer_cmd_lock);
+    pending_layer_cmd = cmd;
+    k_spin_unlock(&layer_cmd_lock, key);
+    k_work_submit(&layer_cmd_work);
+    return 0;
+}
+
 static void in_ready(const struct device *dev) { k_sem_give(&hid_ready); }
 
 static const struct hid_ops hid_ops = {
     .get_report = get_report,
+    .set_report = set_report,
     .int_in_ready = in_ready,
 };
 
